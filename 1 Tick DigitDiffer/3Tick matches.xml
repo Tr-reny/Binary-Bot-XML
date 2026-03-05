@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Digit Match 9 Bot</title>
+</head>
+<body>
+
+<h2>Digit Match 9 Bot</h2>
+
+<input id="token" placeholder="Enter Deriv API Token">
+<button onclick="connectBot()">Connect</button>
+
+<p id="balance">Balance: --</p>
+<p id="profit">Profit: 0</p>
+
+<button onclick="startBot()">Start</button>
+<button onclick="stopBot()">Stop</button>
+
+<script src="bot.js"></script>
+
+</body>
+</html>let ws;
+let running = false;
+
+let stake = 2;
+let stopLoss = -5;
+let takeProfit = 70;
+
+let totalProfit = 0;
+
+function connectBot(){
+
+let token = document.getElementById("token").value;
+
+ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+
+ws.onopen = () => {
+
+ws.send(JSON.stringify({
+authorize: token
+}));
+
+ws.send(JSON.stringify({
+ticks: "R_100"
+}));
+
+};
+
+ws.onmessage = function(msg){
+
+let data = JSON.parse(msg.data);
+
+if(data.msg_type === "tick" && running){
+
+let price = data.tick.quote.toString();
+let digit = price.slice(-1);
+
+if(digit == 9){
+
+buyContract();
+
+}
+
+}
+
+if(data.msg_type === "proposal"){
+
+ws.send(JSON.stringify({
+buy: data.proposal.id,
+price: stake
+}));
+
+}
+
+if(data.msg_type === "proposal_open_contract"){
+
+if(data.proposal_open_contract.is_sold){
+
+let profit = data.proposal_open_contract.profit;
+
+totalProfit += profit;
+
+document.getElementById("profit").innerText =
+"Profit: " + totalProfit;
+
+checkLimits();
+
+}
+
+}
+
+};
+
+}
+
+function buyContract(){
+
+ws.send(JSON.stringify({
+
+proposal:1,
+amount:stake,
+basis:"stake",
+contract_type:"DIGITMATCH",
+currency:"USD",
+duration:3,
+duration_unit:"t",
+symbol:"R_100",
+barrier:9
+
+}));
+
+}
+
+function startBot(){
+running = true;
+}
+
+function stopBot(){
+running = false;
+}
+
+function checkLimits(){
+
+if(totalProfit <= stopLoss){
+
+alert("Stop Loss Hit");
+running = false;
+
+}
+
+if(totalProfit >= takeProfit){
+
+alert("Take Profit Hit");
+running = false;
+
+}
+
+}
